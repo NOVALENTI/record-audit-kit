@@ -1,75 +1,76 @@
 # Record Audit Kit
 
-**[Try the interactive browser application](https://novalenti-workbench.onrender.com/#audit)** — no installation required. This browser implementation complements the repository's original software.
+Checks a spreadsheet before it reaches a system other people rely on. It finds repeated IDs, missing values, broken email addresses and impossible dates, and it can block an import that falls below your standard.
 
+[![Record Audit Kit in the browser, with problems circled in red](https://raw.githubusercontent.com/NOVALENTI/NOVALENTI/main/workbench/img/audit.png)](https://novalenti-workbench.onrender.com/#audit)
 
-A **Python data-quality and policy enforcement toolkit** for checking spreadsheets exported as CSV. Designed for operations, administrative, and data-entry workflows.
+**[Try the browser version](https://novalenti-workbench.onrender.com/#audit)** to repair a messy list by hand. This repository holds the Python command-line tool, which is made for scripts and scheduled jobs.
 
-**Created by Valentino Herrera.**
+## Who it’s for
 
-## What it checks
-
-- Missing values in every column
-- Repeated non-empty record IDs
-- Invalid email formats in a selected column
-- Invalid ISO dates (`YYYY-MM-DD`) in a selected column
-- Reports aggregate counts only; does not echo source record values
-- **Read-only:** does not modify the source CSV
-
-## Automated quality gates
-
-Run configurable quality checks before importing data or passing it to downstream systems:
-
-```bash
-python -m record_audit.quality_gate examples/sample_records.csv --key record_id --email email --date created_at --max-missing 0.05 --max-duplicates 0 --max-invalid 0
-```
-
-The gate produces a structured JSON audit and per-metric pass/fail results; exit code 1 signals a failed policy. Thresholds are configurable and the input remains unchanged. See [quality_gate.py](record_audit/quality_gate.py).
+- An operations team checking an export before an import
+- An analyst who needs to know how far to trust a file
+- A pipeline that should stop when the data is bad
 
 ## Quick start
 
-Requires Python 3.11+.
+Python 3.11 or later. The tool has no dependencies.
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate
 pip install -e '.[test]'
 record-audit examples/sample_records.csv --key record_id --email email --date created_at
-pytest -q
 ```
-
-To save a report:
-
-```bash
-record-audit examples/sample_records.csv --key record_id --email email --date created_at --output audit-report.json
-```
-
-## Example output (synthetic data)
 
 ```json
 {
+  "row_count": 4,
   "column_count": 4,
   "duplicate_key_rows": 1,
   "invalid_email_rows": 1,
   "invalid_iso_date_rows": 1,
-  "missing_values_by_column": {
-    "created_at": 0,
-    "email": 1,
-    "record_id": 0,
-    "status": 0
-  },
-  "row_count": 4
+  "missing_values_by_column": { "created_at": 0, "email": 1, "record_id": 0, "status": 0 }
 }
 ```
 
-## Quality and privacy notes
+Add `--output report.json` to save the result.
 
-- The example records are fictional and used only for automated testing.
-- Output includes the input **file name** and aggregate data-quality metrics, not customer row values.
-- Email checking is a simple format check, not proof that an address exists.
-- CSVs with unusually complex encodings or quoted records may require normalization before running.
-- The tool is meant for quick data audits, not for replacing comprehensive ETL or data-governance systems.
+## Stop a bad import
 
-## Rights and commercial use
+```bash
+python -m record_audit.quality_gate examples/sample_records.csv \
+  --key record_id --email email --date created_at \
+  --max-missing 0.05 --max-duplicates 0 --max-invalid 0
+```
 
-Copyright © 2026 Valentino Herrera. All rights reserved. No open-source reuse license is granted for this original project. Viewing and forking are subject to GitHub's terms and applicable law; commercial use or commissioned adaptations require a separate written agreement. For licensing discussions: **valentinoherreraofficial@gmail.com**. Viewing this repository does not create an automatic payment obligation.
+The command exits with 1 if any limit is broken, so a scheduled job or CI step will stop.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[CSV] --> B[Read one row at a time] --> C[Count problems] --> D[JSON report]
+  D --> E{Within limits?}
+  E -->|yes| F[Exit 0]
+  E -->|no| G[Exit 1]
+```
+
+- **The report holds counts, not records.** It can be shared without exposing customer details.
+- **The source file is never changed.** Repairs belong to a person, or to the browser version, where each one is logged.
+- **Memory use depends on the number of unique IDs**, not on file size, because rows are read one at a time.
+
+## Limits
+
+An address can have the right format and still not exist. Dates must be `YYYY-MM-DD`. The file must be UTF-8.
+
+## Tests
+
+```bash
+pytest -q
+```
+
+Eight tests cover the checks and the limits. The sample records are fictional.
+
+## Rights
+
+© 2026 Valentino Herrera. All rights reserved. You may view and fork this repository under GitHub’s terms. For commercial use or adapted versions, email [valentinoherreraofficial@gmail.com](mailto:valentinoherreraofficial@gmail.com).
